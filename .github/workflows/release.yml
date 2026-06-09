@@ -60,6 +60,24 @@ jobs:
         with:
           tagName: ${{ inputs.tag }}
           releaseName: "Margino ${{ inputs.tag }}"
-          releaseBody: "Mise à jour automatique : l'app la proposera au prochain lancement."
+          releaseBody: |
+            Mise à jour automatique : l'app la proposera au prochain lancement.
+
+            Extension Vinted (optionnelle) — télécharge `margino-extension-${{ inputs.tag }}.zip`,
+            décompresse-le, puis dans ton navigateur : `chrome://extensions` (ou `brave://extensions`)
+            → active le « Mode développeur » → « Charger l'extension non empaquetée » → sélectionne le
+            dossier décompressé.
           releaseDraft: false
           prerelease: false
+
+      # Packaging de l'extension (chargée "non empaquetée" par les amis) et
+      # attachement à la release publiée ci-dessus.
+      - name: Package l'extension navigateur
+        shell: pwsh
+        run: Compress-Archive -Path vinted-bridge-extension -DestinationPath margino-extension-${{ inputs.tag }}.zip -Force
+
+      - name: Attache l'extension à la release
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload ${{ inputs.tag }} margino-extension-${{ inputs.tag }}.zip --repo whatells/margino-dist --clobber
