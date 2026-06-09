@@ -1,0 +1,65 @@
+# Workflow de release Margino — À PLACER DANS LE DÉPÔT PUBLIC `margino-dist`
+# (chemin : margino-dist/.github/workflows/release.yml)
+#
+# Il va chercher le CODE PRIVÉ (dépôt `margino`) via un token, le compile, le
+# signe, et publie la release (installeurs + latest.json) dans margino-dist (public).
+# → Le code source reste privé ; seuls les binaires sont publics.
+#
+# Secrets à définir dans le dépôt margino-dist (Settings → Secrets → Actions) :
+#   CODE_REPO_TOKEN                     PAT fine-grained, accès LECTURE "Contents"
+#                                       sur le dépôt PRIVÉ whatells/margino
+#   TAURI_SIGNING_PRIVATE_KEY           contenu de ~/.tauri/margino-updater.key
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  (vide)
+#
+# Pour publier : tag le code dans le dépôt privé (ex: v1.0.2), puis lance ce
+# workflow (Actions → Run workflow) en entrant le même tag.
+
+name: Release Margino
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag de version à publier (ex: v1.0.2)"
+        required: true
+
+jobs:
+  release:
+    permissions:
+      contents: write # publie la Release dans margino-dist
+    runs-on: windows-latest
+    steps:
+      - name: Récupère le code privé (au tag demandé)
+        uses: actions/checkout@v4
+        with:
+          repository: whatells/margino
+          ref: ${{ inputs.tag }}
+          token: ${{ secrets.CODE_REPO_TOKEN }}
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      # tauri-action publie dans le dépôt COURANT (margino-dist, public) :
+      # installeurs MSI + NSIS, signés, + latest.json pointant vers margino-dist.
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ inputs.tag }}
+          releaseName: "Margino ${{ inputs.tag }}"
+          releaseBody: "Mise à jour automatique : l'app la proposera au prochain lancement."
+          releaseDraft: false
+          prerelease: false
